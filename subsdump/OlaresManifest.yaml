@@ -12,7 +12,7 @@ metadata:
   description: Self-hosted Subscene archive subtitle search and download
   # TODO(after first push): pin this URL to the repo commit SHA.
   icon: https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/icon-512.png
-  version: '0.1.0'
+  version: '0.1.1'
   # Dual-version category values (valid on Olares 1.11 and 1.12 catalogs).
   categories:
   - Utilities
@@ -57,6 +57,9 @@ spec:
     Subscene data (metadata SQL dump + subtitle ZIP tree); nothing is
     redistributed with this chart. See the repository README for data setup.
   upgradeDescription: |
+    v0.1.1: Move screenshots/promos out of the chart folder into repo-level
+    assets/ (chart payload must stay under the 3 MiB install-request limit);
+    gallery URLs now reference assets/promos on the main branch.
     v0.1.0: Initial port of SubsDump 2.1.1 to Olares. System MySQL middleware
     database, userspace storage (Data + Cache), single private entrance,
     amd64 + arm64 image.
@@ -85,12 +88,12 @@ spec:
   # Market preview gallery (populated from the repository's screenshots/).
   # TODO(after first push): verify these URLs serve; dimensions follow the
   # 1440x900 listing convention.
-  featuredImage: https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/promos/hero.png
+  featuredImage: https://raw.githubusercontent.com/abidals/SubsDump-Olares/main/assets/promos/hero.png
   promoteImage:
-  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/promos/1.png
-  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/promos/2.png
-  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/promos/3.png
-  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/promos/4.png
+  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/main/assets/promos/1.png
+  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/main/assets/promos/2.png
+  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/main/assets/promos/3.png
+  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/main/assets/promos/4.png
 
 permission:
   appData: true
