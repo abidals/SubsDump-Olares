@@ -113,8 +113,14 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 5
           readinessProbe:
+            # NOT /health/ready: upstream gates that endpoint on the metadata
+            # import being COMPLETE, which never happens on an archive-less
+            # install (and would leave the entrance dark during the whole
+            # first-import phase). Upstream's compose UX keeps the app
+            # reachable during import to show progress, so readiness mirrors
+            # liveness here; /health/ready stays available for operators.
             httpGet:
-              path: /health/ready
+              path: /health/live
               port: http
             periodSeconds: 10
             timeoutSeconds: 5
