@@ -11,7 +11,7 @@ metadata:
   title: SubsDump
   description: Self-hosted Subscene archive subtitle search and download
   # TODO(after first push): pin this URL to the repo commit SHA.
-  icon: https://raw.githubusercontent.com/abidals/SubsDump-Olares/main/subsdump/icon-512.png
+  icon: https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/icon-512.png
   version: '0.1.0'
   # Dual-version category values (valid on Olares 1.11 and 1.12 catalogs).
   categories:
@@ -22,7 +22,7 @@ entrances:
 - name: subsdump
   host: subsdump-svc
   port: 8080
-  icon: https://raw.githubusercontent.com/abidals/SubsDump-Olares/main/subsdump/icon-512.png
+  icon: https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/icon-512.png
   title: SubsDump
   # private = Olares sign-in required: only registered / invited users of this
   # instance can reach the app. SubsDump's own login (SUBSDUMP_API_KEY) is
@@ -85,12 +85,12 @@ spec:
   # Market preview gallery (populated from the repository's screenshots/).
   # TODO(after first push): verify these URLs serve; dimensions follow the
   # 1440x900 listing convention.
-  featuredImage: https://raw.githubusercontent.com/abidals/SubsDump-Olares/main/subsdump/promos/hero.png
+  featuredImage: https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/promos/hero.png
   promoteImage:
-  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/main/subsdump/promos/1.png
-  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/main/subsdump/promos/2.png
-  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/main/subsdump/promos/3.png
-  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/main/subsdump/promos/4.png
+  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/promos/1.png
+  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/promos/2.png
+  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/promos/3.png
+  - https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/promos/4.png
 
 permission:
   appData: true
