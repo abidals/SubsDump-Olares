@@ -21,12 +21,13 @@ spec:
     spec:
       enableServiceLinks: false
       terminationGracePeriodSeconds: 30
-      securityContext:
-        runAsUser: 1000
-        runAsGroup: 1000
-        runAsNonRoot: true
-        seccompProfile:
-          type: RuntimeDefault
+      # NO pod-level securityContext here: the platform injects its own
+      # root-privileged `olares-prepare-userspace` init container to chown the
+      # userspace mounts, and a pod-level runAsNonRoot/runAsUser makes that
+      # injected container fail admission ("runAsUser breaks non-root policy"
+      # -> CreateContainerConfigError). The uid-1000 identity comes from the
+      # manifest's spec.runAsUser switch instead; container-level hardening
+      # below stays.
       initContainers:
         # Olares does not pre-chown userspace mounts. Prepare the mount roots
         # and the subdirectories the app writes to, each NON-recursively

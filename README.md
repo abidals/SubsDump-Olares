@@ -67,14 +67,17 @@ at 100% ZIP-tree coverage by the analysis step.
 1. Grab the latest package straight from Releases:
 
    ```sh
-   curl -fsSLO https://github.com/abidals/SubsDump-Olares/releases/latest/download/subsdump-0.1.1.tgz
+   curl -fsSLO https://github.com/abidals/SubsDump-Olares/releases/latest/download/subsdump-<version>.tgz
    ```
+
+   (For the current release: `subsdump-0.1.2.tz` is wrong — use the exact asset
+   name listed on the release page, e.g. `subsdump-0.1.2.tgz`.)
 
 2. On your Olares:
 
    ```sh
-   olares-cli market upload subsdump-0.1.1.tgz
-   olares-cli market install subsdump -s upload --version 0.1.1 --watch
+   olares-cli market upload subsdump-<version>.tgz
+   olares-cli market install subsdump -s upload --version <version> --watch
    ```
 
    Omit `--version` to install the newest uploaded chart.

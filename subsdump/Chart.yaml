@@ -5,4 +5,4 @@ description: Self-hosted Subscene archive subtitle search and download service
   provider support.
 name: subsdump
 type: application
-version: 0.1.1
+version: 0.1.2

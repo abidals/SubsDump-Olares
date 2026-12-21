@@ -12,7 +12,7 @@ metadata:
   description: Self-hosted Subscene archive subtitle search and download
   # TODO(after first push): pin this URL to the repo commit SHA.
   icon: https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/icon-512.png
-  version: '0.1.1'
+  version: '0.1.2'
   # Dual-version category values (valid on Olares 1.11 and 1.12 catalogs).
   categories:
   - Utilities
@@ -57,6 +57,12 @@ spec:
     Subscene data (metadata SQL dump + subtitle ZIP tree); nothing is
     redistributed with this chart. See the repository README for data setup.
   upgradeDescription: |
+    v0.1.2: Drop the pod-level securityContext (runAsUser/runAsGroup/
+    runAsNonRoot/seccomp). The platform injects a root-privileged
+    olares-prepare-userspace init container to chown userspace mounts; a
+    pod-level non-root policy rejected it (CreateContainerConfigError,
+    "runAsUser breaks non-root policy"). The uid-1000 identity now comes
+    solely from spec.runAsUser; container-level hardening is unchanged.
     v0.1.1: Move screenshots/promos out of the chart folder into repo-level
     assets/ (chart payload must stay under the 3 MiB install-request limit);
     gallery URLs now reference assets/promos on the main branch.
