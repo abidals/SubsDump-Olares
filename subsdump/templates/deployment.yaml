@@ -1,0 +1,155 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  namespace: '{{ .Release.Namespace }}'
+  labels:
+    app.kubernetes.io/name: subsdump
+spec:
+  replicas: {{ .Values.workloads.subsdump.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: subsdump
+  # Single replica + Recreate: the metadata importer must never run twice
+  # concurrently against the same database (two pods would race).
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: subsdump
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Olares does not pre-chown userspace mounts. Prepare the mount roots
+        # and the subdirectories the app writes to, each NON-recursively
+        # (recursive chown at runtime crash-loops upgrades on some runtimes).
+        - name: init-permissions
+          image: beclab/aboveos-busybox:1.37.0
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              for d in /data /data/import /data/subtitles /data/state /data/cache; do
+                mkdir -p "$d" && chown 1000:1000 "$d"
+              done
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ['ALL']
+              add: ['CHOWN', 'FOWNER', 'DAC_OVERRIDE']
+          volumeMounts:
+            - name: app-data
+              mountPath: /data
+            - name: app-cache
+              mountPath: /data/cache
+      containers:
+        - name: subsdump
+          image: ghcr.io/abidals/subsdump:2.1.1
+          # Immutable upstream version tag — no rolling-latest behavior.
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ['ALL']
+          env:
+            - name: TZ
+              value: Etc/UTC
+            # --- MySQL middleware (injected by app-service; password via Secret) ---
+            - name: SUBSDUMP_DATABASE_HOST
+              value: {{ ((.Values.mysql | default dict).host) | quote }}
+            - name: SUBSDUMP_DATABASE_PORT
+              value: {{ ((.Values.mysql | default dict).port) | default 3306 | toString | quote }}
+            - name: SUBSDUMP_DATABASE_NAME
+              value: {{ (((.Values.mysql | default dict).databases | default dict).subsdump) | quote }}
+            - name: SUBSDUMP_DATABASE_USER
+              value: {{ ((.Values.mysql | default dict).username) | quote }}
+            - name: SUBSDUMP_DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-secrets
+                  key: SUBSDUMP_DATABASE_PASSWORD
+            # The app creates its schema, streams the metadata dump, adds
+            # indexes and builds suggestions on first boot; markers in the
+            # database make repeat starts no-ops (restart-safe).
+            - name: SUBSDUMP_MANAGE_DATABASE
+              value: 'true'
+            # Empty = no app-level login page. Access control is the Olares
+            # sign-in (entrance authLevel: private). To enable SubsDump's own
+            # API-key login later, put a generated key in this Secret.
+            - name: SUBSDUMP_API_KEY
+              value: ''
+            - name: SUBSDUMP_ALLOWED_HOSTS
+              value: '*'
+            - name: SUBSDUMP_SESSION_COOKIE_SECURE
+              value: 'auto'
+            - name: SUBSDUMP_LOG_LEVEL
+              value: 'INFO'
+            - name: SUBSDUMP_DB_BUFFER_POOL
+              value: '256M'
+            # Optional TMDb enrichment stays off until a Read Access Token is
+            # supplied (outbound-only; never sent to browsers).
+            - name: SUBSDUMP_TMDB_ENABLED
+              value: 'false'
+          ports:
+            - name: http
+              containerPort: 8080
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          resources:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              # First metadata import is the heavy phase (upstream: 4 GB
+              # comfortable); steady-state search/download is far lighter.
+              cpu: '4'
+              memory: 4Gi
+          volumeMounts:
+            # Nested mounts: appData root at /data, appCache over /data/cache.
+            - name: app-data
+              mountPath: /data
+            - name: app-cache
+              mountPath: /data/cache
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: app-data
+          hostPath:
+            path: {{ .Values.userspace.appData | quote }}
+            type: DirectoryOrCreate
+        - name: app-cache
+          hostPath:
+            path: {{ .Values.userspace.appCache | quote }}
+            type: DirectoryOrCreate
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

@@ -1,0 +1,8 @@
+apiVersion: v2
+appVersion: "2.1.1"
+description: Self-hosted Subscene archive subtitle search and download service
+  with a responsive web UI, versioned HTTP API, and built-in Bazarr v1.6.1+
+  provider support.
+name: subsdump
+type: application
+version: 0.1.0

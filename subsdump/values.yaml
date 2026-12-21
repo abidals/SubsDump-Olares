@@ -1,0 +1,9 @@
+# SubsDump chart values.
+#
+# app-service injects the mysql.*, userspace.*, and domain.* values at
+# install time (see OlaresManifest.yaml); nothing else needs overriding by
+# default. workloads.* is required here: the platform scales the app by
+# overriding spec.replicas, which must reference it directly.
+workloads:
+  subsdump:
+    replicaCount: 1
