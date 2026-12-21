@@ -70,8 +70,8 @@ at 100% ZIP-tree coverage by the analysis step.
    curl -fsSLO https://github.com/abidals/SubsDump-Olares/releases/latest/download/subsdump-<version>.tgz
    ```
 
-   (For the current release: `subsdump-0.1.2.tz` is wrong — use the exact asset
-   name listed on the release page, e.g. `subsdump-0.1.2.tgz`.)
+   (Replace `<version>` with the asset name from the release page,
+   e.g. `subsdump-0.1.2.tgz`.)
 
 2. On your Olares:
 
