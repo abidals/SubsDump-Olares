@@ -150,11 +150,27 @@ options:
 **Storage (userspace, injected paths — no hostPath, no PVC)**
 | Mount | Area | Purpose |
 |---|---|---|
-| `/data/import` | `appData` (Data) | `Subscene_Metadata.sql` (keep for DR/re-import) |
-| `/data/subtitles` | `appData` (Data) — **or External (`sharedlib`) once Synology mount exists** | ZIP tree, read-only to app semantics (mount `readOnly: true`) |
+| `/data/import` | `appData` (Data) — **or External (NAS) since v0.1.4** | `Subscene_Metadata.sql` (keep for DR/re-import) |
+| `/data/subtitles` | `appData` (Data) — **or External (NAS) since v0.1.4** | ZIP tree, read-only to app semantics (mount `readOnly: true`) |
 | `/data/cache` | `appCache` (Cache) | SQLite TMDb/metadata cache (regenerable) |
-- Declare matching `permission:` fields (`appData: true`, `appCache: true`) or the cross-check fails.
-- **Synology later:** expose `subtitlesPath`/`importPath` via `values.yaml` so switching from userspace Data to the External-storage (LarePass SMB/NFS) mount is a values change + upgrade, no chart surgery. Subtitle tree stays on the NAS; only the (large) SQL dump + cache live in userspace.
+| `/data/state` | `appData` (Data) | initializer status.json / import-error.log |
+
+- **External (NAS) wiring (v0.1.4):** `values.externalData.subPath` (default
+  `DB/SubsDump`) mounts `<sharedlib><subPath>/import` → `/data/import` and
+  `<sharedlib><subPath>/subtitles` → `/data/subtitles`, both **read-only**.
+  `sharedlib` is platform-injected (`/Files/External/<deviceName>/`); on the
+  target instance the user's folder is `/Files/External/olares/DB/SubsDump`.
+  Empty `subPath` falls back to pure userspace Data.
+- **External ownership caveat:** the External namespace is owned by the
+  SMB/NFS/USB volume, NOT uid 1000 — the platform refuses `chown` there, and
+  the chart's init container never touches it. If the app logs `Permission
+  denied` reading the archive, the share's mount options/file modes must grant
+  read to uid 1000 (fix on the share side, not the chart side).
+- Kubelet auto-creates missing `subPath` dirs (root, 0755) — readable by the
+  app; user-placed files keep the share's ownership.
+- Declare matching `permission:` fields (`appData: true`, `appCache: true`,
+  `externalData: true`) or the cross-check fails. `externalData`/`sharedlib`
+  need `olaresManifest.version >= 0.12.0` (chart ships 0.12.0).
 
 **Entrance**
 - One visible HTTP entrance → port 8080, `openMethod` default (opens inside Desktop). Real URL is platform-derived — read it from `settings apps list` URL column after install, never compute it.
@@ -245,4 +261,6 @@ Silo (media libraries, running) ── files ──▶ Bazarr (scans library fol
 - **2026-12-21** Repo hygiene incident: PLAN sanitization via `sed` with `|` in the grep pattern aborted mid-pipeline and committed an EMPTY `PLAN-SubsDump.md`; regenerated with Python string replaces (no delimiter collisions) and repushed. Lesson: sanitize with Python, never sed, for patterns containing `|`.
 - **2026-12-21** Docker on the Mac cleaned per user request: all images removed except `fnsys/dockhand:latest`; daemon kept running. Build cache (52.87 GB) intentionally left for faster rebuilds.
 - **2026-12-21** Install 0.1.2 reached `initializing` and stayed: pod Running, all init containers passed (prepare-userspace fix confirmed), but the app container never ready — upstream `/health/ready` 503s until the metadata import COMPLETES (never true on an archive-less install). MySQL wiring itself healthy (no DB errors in logs; server up). Fix in **0.1.3**: readinessProbe → `/health/live` (entrance serves the import-progress UI, matching upstream compose UX); `/health/ready` remains for operators.
-- **Pending:** 0.1.3 upgrade result → verify `running` + entrance reachable + "waiting for data" state; then PAT rotation; 100 GB archive inspection + data staging; Phase 2 Bazarr/Silo.
+- **2026-12-22** v0.1.3 verified `running` (pod ready, 0 restarts); entrance live (private); release v0.1.3 published with tgz.
+- **2026-12-22** User mounted External folder `/Files/External/olares/DB/SubsDump` for the Subscene archive. v0.1.4: values-driven read-only External mounts for import/ + subtitles/ (externalData.subPath default DB/SubsDump); cache/state stay userspace; no chown on External. Upgrade → `running`, pod ready, no DB/permission errors. Release v0.1.4 published.
+- **Pending:** user places Subscene_Metadata.sql + ZIP tree in DB/SubsDump/{import,subtitles} → watch auto-import; then PAT rotation; Phase 2 Bazarr/Silo.

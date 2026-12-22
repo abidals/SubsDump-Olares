@@ -1,9 +1,19 @@
 # SubsDump chart values.
 #
-# app-service injects the mysql.*, userspace.*, and domain.* values at
-# install time (see OlaresManifest.yaml); nothing else needs overriding by
-# default. workloads.* is required here: the platform scales the app by
-# overriding spec.replicas, which must reference it directly.
+# app-service injects the mysql.*, userspace.*, sharedlib, and domain.*
+# values at install time (see OlaresManifest.yaml). workloads.* is required
+# here: the platform scales the app by overriding spec.replicas, which must
+# reference it directly.
 workloads:
   subsdump:
     replicaCount: 1
+
+externalData:
+  # Subdirectory UNDER the instance's External storage base (.Values.sharedlib)
+  # where the Subscene data lives. The chart mounts:
+  #   <sharedlib><subPath>/import     -> /data/import    (read-only)
+  #   <sharedlib><subPath>/subtitles  -> /data/subtitles (read-only)
+  # Database dump goes in import/, the extracted ZIP tree (unflattened) in
+  # subtitles/. Leave empty to keep using userspace Data for both instead.
+  # Example for a share mounted as .../External/olares/DB:  DB/SubsDump
+  subPath: DB/SubsDump

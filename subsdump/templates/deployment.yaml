@@ -7,6 +7,8 @@ metadata:
     app.kubernetes.io/name: subsdump
 spec:
   replicas: {{ .Values.workloads.subsdump.replicaCount }}
+  {{- $extSub := ((.Values.externalData | default dict).subPath) | default "" }}
+  {{- $extRoot := printf "%s%s" (.Values.sharedlib | default "") $extSub }}
   selector:
     matchLabels:
       app.kubernetes.io/name: subsdump
@@ -39,9 +41,19 @@ spec:
             - -c
             - |
               set -e
-              for d in /data /data/import /data/subtitles /data/state /data/cache; do
+              for d in /data /data/state; do
                 mkdir -p "$d" && chown 1000:1000 "$d"
               done
+              mkdir -p /data/cache && chown 1000:1000 /data/cache
+              {{- if not $extRoot }}
+              # archive-less fallback: keep import/ + subtitles/ in userspace Data
+              for d in /data/import /data/subtitles; do
+                mkdir -p "$d" && chown 1000:1000 "$d"
+              done
+              {{- end }}
+              # NOTE: never chown the External mount — ownership there comes
+              # from the SMB/NFS/USB volume, not from uid 1000 (the platform
+              # refuses chown in that namespace on purpose).
           securityContext:
             runAsUser: 0
             allowPrivilegeEscalation: false
@@ -142,8 +154,20 @@ spec:
               memory: 4Gi
           volumeMounts:
             # Nested mounts: appData root at /data, appCache over /data/cache.
+            # With externalData configured, import/ and subtitles/ are nested
+            # read-only mounts from the External (NAS) share instead.
             - name: app-data
               mountPath: /data
+            {{- if $extRoot }}
+            - name: external-data
+              mountPath: /data/import
+              subPath: {{ printf "%s/import" $extSub | quote }}
+              readOnly: true
+            - name: external-data
+              mountPath: /data/subtitles
+              subPath: {{ printf "%s/subtitles" $extSub | quote }}
+              readOnly: true
+            {{- end }}
             - name: app-cache
               mountPath: /data/cache
             - name: tmp
@@ -153,6 +177,12 @@ spec:
           hostPath:
             path: {{ .Values.userspace.appData | quote }}
             type: DirectoryOrCreate
+        {{- if $extRoot }}
+        - name: external-data
+          hostPath:
+            path: {{ .Values.sharedlib | quote }}
+            type: Directory
+        {{- end }}
         - name: app-cache
           hostPath:
             path: {{ .Values.userspace.appCache | quote }}
