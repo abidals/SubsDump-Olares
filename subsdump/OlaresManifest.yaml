@@ -12,7 +12,7 @@ metadata:
   description: Self-hosted Subscene archive subtitle search and download
   # TODO(after first push): pin this URL to the repo commit SHA.
   icon: https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/icon-512.png
-  version: '0.1.8'
+  version: '0.1.10'
   # Dual-version category values (valid on Olares 1.11 and 1.12 catalogs).
   categories:
   - Utilities
@@ -30,6 +30,16 @@ entrances:
   authLevel: private
   # Own browser tab: subtitle ZIP downloads behave like a normal browser app.
   openMethod: window
+# Second entrance for in-cluster API clients (e.g. Bazarr's built-in
+# SubsDump provider): authLevel internal = no Olares login gate on the edge,
+# per the official *Arrs inter-app wiring docs. Hidden from the Desktop so
+# humans keep using the private entrance above.
+- name: subsdump-internal
+  host: subsdump-svc
+  port: 8080
+  title: SubsDump internal
+  authLevel: internal
+  invisible: true
 
 spec:
   versionName: '2.1.1'
@@ -57,6 +67,13 @@ spec:
     Subscene data (metadata SQL dump + subtitle ZIP tree); nothing is
     redistributed with this chart. See the repository README for data setup.
   upgradeDescription: |
+    v0.1.10: Second entrance `subsdump-internal` (authLevel internal,
+    invisible) for in-cluster API clients per the official *Arrs inter-app
+    wiring docs - Bazarr points its SubsDump provider at this endpoint.
+    Humans keep the private entrance; no LAN exposure, no API key needed.
+    v0.1.9: Pod annotation config.linkerd.io/opaque-ports=8080 so cross-
+    namespace plaintext HTTP (Bazarr -> SubsDump) bypasses the mesh instead
+    of 504ing. No functional change to the app itself.
     v0.1.8: Image 2.1.1-r2 - initialization DDL and the suggest_titles
     aggregation now run on a dedicated long-timeout connection (the request
     engine's 30 s socket timeout killed the multi-minute GROUP BY on a full

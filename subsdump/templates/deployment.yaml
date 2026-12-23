@@ -21,9 +21,16 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: subsdump
+      annotations:
+        # Do not mesh-intercept this port: cross-namespace plaintext HTTP
+        # from other apps' pods (e.g. Bazarr) otherwise 504s at the linkerd
+        # layer on Olares 1.12.x. Paired with the same annotation on the
+        # caller's pod for end-to-end plain TCP.
+        config.linkerd.io/opaque-ports: '8080'
     spec:
       enableServiceLinks: false
       terminationGracePeriodSeconds: 30
+
       # NO pod-level securityContext here: the platform injects its own
       # root-privileged `olares-prepare-userspace` init container to chown the
       # userspace mounts, and a pod-level runAsNonRoot/runAsUser makes that
