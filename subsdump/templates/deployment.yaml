@@ -7,8 +7,9 @@ metadata:
     app.kubernetes.io/name: subsdump
 spec:
   replicas: {{ .Values.workloads.subsdump.replicaCount }}
-  {{- $extSub := ((.Values.externalData | default dict).subPath) | default "" }}
-  {{- $extRoot := printf "%s%s" (.Values.sharedlib | default "") $extSub }}
+  {{- $ext := .Values.externalData | default dict }}
+  {{- $extImport := $ext.importPath | default "" }}
+  {{- $extSubs := $ext.subtitlesPath | default "" }}
   selector:
     matchLabels:
       app.kubernetes.io/name: subsdump
@@ -45,11 +46,11 @@ spec:
                 mkdir -p "$d" && chown 1000:1000 "$d"
               done
               mkdir -p /data/cache && chown 1000:1000 /data/cache
-              {{- if not $extRoot }}
-              # archive-less fallback: keep import/ + subtitles/ in userspace Data
-              for d in /data/import /data/subtitles; do
-                mkdir -p "$d" && chown 1000:1000 "$d"
-              done
+              {{- if not $extImport }}
+              mkdir -p /data/import && chown 1000:1000 /data/import
+              {{- end }}
+              {{- if not $extSubs }}
+              mkdir -p /data/subtitles && chown 1000:1000 /data/subtitles
               {{- end }}
               # NOTE: never chown the External mount — ownership there comes
               # from the SMB/NFS/USB volume, not from uid 1000 (the platform
@@ -67,7 +68,7 @@ spec:
               mountPath: /data/cache
       containers:
         - name: subsdump
-          image: ghcr.io/abidals/subsdump:2.1.1
+          image: ghcr.io/abidals/subsdump:2.1.1-r1
           # Immutable upstream version tag — no rolling-latest behavior.
           imagePullPolicy: IfNotPresent
           securityContext:
@@ -158,14 +159,14 @@ spec:
             # read-only mounts from the External (NAS) share instead.
             - name: app-data
               mountPath: /data
-            {{- if $extRoot }}
-            - name: external-data
+            {{- if $extImport }}
+            - name: ext-import
               mountPath: /data/import
-              subPath: {{ printf "%s/import" $extSub | quote }}
               readOnly: true
-            - name: external-data
+            {{- end }}
+            {{- if $extSubs }}
+            - name: ext-subtitles
               mountPath: /data/subtitles
-              subPath: {{ printf "%s/subtitles" $extSub | quote }}
               readOnly: true
             {{- end }}
             - name: app-cache
@@ -177,10 +178,16 @@ spec:
           hostPath:
             path: {{ .Values.userspace.appData | quote }}
             type: DirectoryOrCreate
-        {{- if $extRoot }}
-        - name: external-data
+        {{- if $extImport }}
+        - name: ext-import
           hostPath:
-            path: {{ .Values.sharedlib | quote }}
+            path: {{ printf "%s/%s" (.Values.sharedlib | default "") $extImport | quote }}
+            type: Directory
+        {{- end }}
+        {{- if $extSubs }}
+        - name: ext-subtitles
+          hostPath:
+            path: {{ printf "%s/%s" (.Values.sharedlib | default "") $extSubs | quote }}
             type: Directory
         {{- end }}
         - name: app-cache

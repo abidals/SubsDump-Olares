@@ -19,6 +19,8 @@ UPSTREAM_REF="${UPSTREAM_REF:-v2.1.1}"
 IMAGE="${IMAGE:-ghcr.io/abidals/subsdump}"
 TAG="${1:-${UPSTREAM_REF#v}}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
+# Resolve before any cd (the build runs inside the temp clone).
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 command -v docker >/dev/null || { echo "docker not found" >&2; exit 1; }
 
@@ -38,6 +40,16 @@ echo "==> upstream commit: $VCS_REF"
 if grep -q 'mariadb-client=11\.8\.8-r0' backend/Dockerfile; then
   perl -pi -e 's/mariadb-client=11\.8\.8-r0/mariadb-client/' backend/Dockerfile
   echo "==> patched: relaxed mariadb-client pin (alpine repo drift)"
+fi
+
+# Olares packaging patch: stream the metadata dump through PyMySQL (the app's
+# own driver) instead of the external mariadb CLI, which cannot load MySQL 8's
+# caching_sha2_password auth plugin used by the Olares system middleware.
+# See tools/patches/0001-python-dump-import.patch.
+PATCH="$SCRIPT_DIR/patches/0001-python-dump-import.patch"
+if [ -f "$PATCH" ]; then
+  git apply "$PATCH"
+  echo "==> applied packaging patch: $(basename "$PATCH")"
 fi
 
 echo "==> building ${IMAGE}:${TAG} for ${PLATFORMS}"

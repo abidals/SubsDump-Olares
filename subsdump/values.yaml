@@ -9,11 +9,14 @@ workloads:
     replicaCount: 1
 
 externalData:
-  # Subdirectory UNDER the instance's External storage base (.Values.sharedlib)
-  # where the Subscene data lives. The chart mounts:
-  #   <sharedlib><subPath>/import     -> /data/import    (read-only)
-  #   <sharedlib><subPath>/subtitles  -> /data/subtitles (read-only)
-  # Database dump goes in import/, the extracted ZIP tree (unflattened) in
-  # subtitles/. Leave empty to keep using userspace Data for both instead.
-  # Example for a share mounted as .../External/olares/DB:  DB/SubsDump
-  subPath: DB/SubsDump
+  # Paths RELATIVE to .Values.sharedlib (the instance's External storage
+  # base), mounted read-only into the app. Empty string = fall back to
+  # userspace Data for that mount.
+  #
+  #   importPath    -> /data/import     must contain Subscene_Metadata.sql
+  #   subtitlesPath -> /data/subtitles  must contain the extracted ZIP tree
+  #                                     (title-slug dirs with .zip files)
+  #
+  # Spaces in paths are fine (hostPath mounts, no subPath involved).
+  importPath: DB/SubsDump/archive/Subscene V2
+  subtitlesPath: DB/SubsDump/archive/Subscene V2/Subscene Files DB

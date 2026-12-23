@@ -12,7 +12,7 @@ metadata:
   description: Self-hosted Subscene archive subtitle search and download
   # TODO(after first push): pin this URL to the repo commit SHA.
   icon: https://raw.githubusercontent.com/abidals/SubsDump-Olares/5c2a8bd0759f2abb9684badc4e8fa983e1395e1e/subsdump/icon-512.png
-  version: '0.1.4'
+  version: '0.1.7'
   # Dual-version category values (valid on Olares 1.11 and 1.12 catalogs).
   categories:
   - Utilities
@@ -57,6 +57,21 @@ spec:
     Subscene data (metadata SQL dump + subtitle ZIP tree); nothing is
     redistributed with this chart. See the repository README for data setup.
   upgradeDescription: |
+    v0.1.7: Image 2.1.1-r1 - metadata dump import runs through a Python
+    streaming executor (PyMySQL, the app's own driver) instead of the
+    external mariadb CLI, which cannot authenticate against the MySQL 8
+    middleware's caching_sha2_password plugin (BrokenPipeError on first
+    chunk). Import semantics unchanged: background thread, progress state,
+    restart-safe markers. Patch vendored at tools/patches/.
+    v0.1.6: Fix sharedlib path join - the injected .Values.sharedlib has no
+    trailing slash on real installs (/olares/share), so relative external
+    paths concatenated into /olares/shareDB/... and FailedMount. Join now
+    inserts the separator.
+    v0.1.5: External mounts are now per-mount paths (externalData.importPath
+    / subtitlesPath, relative to sharedlib) mounted read-only via hostPath -
+    no subPath, so folder names with spaces work; empty path falls back to
+    userspace Data per mount. Points at the verified Subscene V2 archive
+    (Subscene_Metadata.sql + 150k-title ZIP tree).
     v0.1.4: Subscene data can now live on External (NAS) storage. New
     externalData.subPath value (default DB/SubsDump) mounts
     <sharedlib><subPath>/import and /subtitles read-only at /data/import and

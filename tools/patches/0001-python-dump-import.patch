@@ -1,0 +1,232 @@
+diff --git a/backend/subsdump/dump_executor.py b/backend/subsdump/dump_executor.py
+new file mode 100644
+index 0000000..ae9bb5d
+--- /dev/null
++++ b/backend/subsdump/dump_executor.py
+@@ -0,0 +1,113 @@
++"""Python streaming executor for phpMyAdmin-style SQL dumps.
++
++Replaces the external ``mariadb`` client invocation inside
++``Initializer._import_dump``. Reason: the metadata dump must be imported over
++MySQL 8's ``caching_sha2_password`` authentication (the auth plugin of the
++Olares system MySQL middleware), which the MariaDB command-line client cannot
++load. PyMySQL -- the application's own driver -- implements it client-side.
++
++The dump format is a phpMyAdmin export: one statement per line, extended
++(multi-row) INSERTs, escaped newlines inside string literals (so a statement
++never spans lines), ``--`` comments and conditional comments. This module
++streams the file, splits on statement terminators, and sends joined batches
++with ``CLIENT.MULTI_STATEMENTS`` for throughput.
++"""
++
++from __future__ import annotations
++
++import threading
++from collections.abc import Callable, Iterator
++
++import pymysql
++from pymysql.constants import CLIENT
++
++# Joined-statement batch size sent per round trip.
++BATCH_BYTES = 4 * 1024 * 1024
++
++
++def iter_statements(path: str) -> Iterator[str]:
++    """Yield complete SQL statements from a phpMyAdmin-style dump file."""
++    buffer: list[str] = []
++    with open(path, "r", encoding="utf-8", errors="replace") as source:
++        for line in source:
++            stripped = line.strip()
++            if not stripped or stripped.startswith("--"):
++                continue
++            line = line.rstrip("\n")
++            buffer.append(line)
++            if line.endswith(";"):
++                yield "\n".join(buffer)
++                buffer = []
++    if buffer:
++        tail = "\n".join(buffer)
++        yield tail if tail.rstrip().endswith(";") else tail + ";"
++
++
++def import_dump(
++    *,
++    host: str,
++    port: int,
++    user: str,
++    password: str,
++    database: str,
++    path: str,
++    progress: Callable[[int], None] | None = None,
++    stop: threading.Event | None = None,
++) -> int:
++    """Stream ``path`` into ``database``; returns the executed statement count.
++
++    Raises whatever the server or driver raises; on failure the connection is
++    rolled back so a retry starts from a clean statement sequence.
++    """
++    connection = pymysql.connect(
++        host=host,
++        port=int(port),
++        user=user,
++        password=password,
++        database=database,
++        charset="utf8mb4",
++        client_flag=CLIENT.MULTI_STATEMENTS,
++        connect_timeout=15,
++        read_timeout=900,
++        write_timeout=900,
++        autocommit=False,
++    )
++    executed = 0
++    done_bytes = 0
++    batch: list[str] = []
++    batch_bytes = 0
++    cursor = connection.cursor()
++
++    def flush() -> None:
++        nonlocal executed, done_bytes, batch, batch_bytes
++        if not batch:
++            return
++        cursor.execute("\n".join(batch))
++        while cursor.nextset():
++            pass
++        connection.commit()
++        executed += len(batch)
++        done_bytes += batch_bytes
++        batch = []
++        batch_bytes = 0
++        if progress is not None:
++            progress(done_bytes)
++
++    try:
++        for statement in iter_statements(path):
++            batch.append(statement)
++            batch_bytes += len(statement)
++            if batch_bytes >= BATCH_BYTES:
++                flush()
++            if stop is not None and stop.is_set():
++                raise InterruptedError("metadata import interrupted")
++        flush()
++    except Exception:
++        connection.rollback()
++        raise
++    finally:
++        cursor.close()
++        connection.close()
++    if progress is not None:
++        progress(done_bytes)
++    return executed
+\ No newline at end of file
+diff --git a/backend/subsdump/importer.py b/backend/subsdump/importer.py
+index 17bec64..e65348f 100644
+--- a/backend/subsdump/importer.py
++++ b/backend/subsdump/importer.py
+@@ -1,15 +1,11 @@
+ import json
+ import logging
+-import os
+-
+-# The importer invokes a fixed client argument list and never starts a shell.
+-import subprocess  # nosec B404
+ import threading
+-import time
+ from datetime import UTC, datetime
+ 
+ from sqlalchemy import text
+ 
++from . import dump_executor
+ from .config import Settings
+ from .database import Database
+ 
+@@ -180,61 +176,37 @@ class Initializer:
+         size = self.settings.import_file.stat().st_size
+         self._set_marker("importing")
+         self._set_state("importing", "Importing subtitle metadata", bytes_done=0, bytes_total=size)
+-        env = os.environ.copy()
+-        env["MYSQL_PWD"] = self.settings.database_password
+         error_log = self.settings.state_dir / "import-error.log"
+-        command = [
+-            "mariadb",
+-            "--host",
+-            self.settings.database_host,
+-            "--port",
+-            str(self.settings.database_port),
+-            "--user",
+-            self.settings.database_user,
+-            "--database",
+-            self.settings.database_name,
+-            "--default-character-set=utf8mb4",
+-            "--binary-mode",
+-        ]
+-        with self.settings.import_file.open("rb") as source, error_log.open("wb") as errors:
+-            process = subprocess.Popen(  # noqa: S603  # nosec B603
+-                command, stdin=subprocess.PIPE, stderr=errors, env=env
+-            )
+-            if process.stdin is None:
+-                raise RuntimeError("could not open the metadata import stream")
+-            copied = 0
+-            last_update = 0.0
+-            try:
+-                while chunk := source.read(4 * 1024 * 1024):
+-                    if self._stop.is_set():
+-                        process.terminate()
+-                        raise RuntimeError("metadata import interrupted")
+-                    process.stdin.write(chunk)
+-                    copied += len(chunk)
+-                    now = time.monotonic()
+-                    if now - last_update >= 2:
+-                        self._set_state(
+-                            "importing",
+-                            "Importing subtitle metadata",
+-                            bytes_done=copied,
+-                            bytes_total=size,
+-                            percent=round(copied * 100 / size, 1),
+-                        )
+-                        last_update = now
+-                self._set_state(
+-                    "finalizing_import",
+-                    "Finalizing the metadata import",
+-                    bytes_done=size,
++        try:
++            # Python streaming executor (PyMySQL) instead of the external
++            # mariadb client: the Olares MySQL middleware authenticates with
++            # caching_sha2_password, which the MariaDB CLI cannot load.
++            dump_executor.import_dump(
++                host=self.settings.database_host,
++                port=self.settings.database_port,
++                user=self.settings.database_user,
++                password=self.settings.database_password,
++                database=self.settings.database_name,
++                path=str(self.settings.import_file),
++                progress=lambda done: self._set_state(
++                    "importing",
++                    "Importing subtitle metadata",
++                    bytes_done=done,
+                     bytes_total=size,
+-                    percent=100,
+-                )
+-                process.stdin.close()
+-                result = process.wait()
+-            finally:
+-                if process.poll() is None:
+-                    process.terminate()
+-            if result != 0:
+-                raise RuntimeError(f"mariadb import exited with status {result}")
++                    percent=round(100.0 * done / size, 1) if size else 0.0,
++                ),
++                stop=self._stop,
++            )
++            self._set_state(
++                "finalizing_import",
++                "Finalizing the metadata import",
++                bytes_done=size,
++                bytes_total=size,
++                percent=100,
++            )
++        except Exception as exc:
++            error_log.write_text(f"{type(exc).__name__}: {exc}\n", encoding="utf-8")
++            raise
+         error_log.unlink(missing_ok=True)
+         self._set_marker("imported")
+ 
