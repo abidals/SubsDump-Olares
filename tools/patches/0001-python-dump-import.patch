@@ -1,9 +1,9 @@
 diff --git a/backend/subsdump/dump_executor.py b/backend/subsdump/dump_executor.py
 new file mode 100644
-index 0000000..ae9bb5d
+index 0000000..23d859a
 --- /dev/null
 +++ b/backend/subsdump/dump_executor.py
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,141 @@
 +"""Python streaming executor for phpMyAdmin-style SQL dumps.
 +
 +Replaces the external ``mariadb`` client invocation inside
@@ -47,6 +47,34 @@ index 0000000..ae9bb5d
 +    if buffer:
 +        tail = "\n".join(buffer)
 +        yield tail if tail.rstrip().endswith(";") else tail + ";"
++
++
++def admin_connection(
++    *,
++    host: str,
++    port: int,
++    user: str,
++    password: str,
++    database: str,
++):
++    """Dedicated long-timeout connection for initialization DDL / bulk work.
++
++    The request engine sockets carry 30 s read/write timeouts (tuned for web
++    queries); index builds and the suggestion-table aggregation over a full
++    archive run for minutes and must not die on those sockets.
++    """
++    return pymysql.connect(
++        host=host,
++        port=int(port),
++        user=user,
++        password=password,
++        database=database,
++        charset="utf8mb4",
++        connect_timeout=15,
++        read_timeout=3600,
++        write_timeout=3600,
++        autocommit=False,
++    )
 +
 +
 +def import_dump(
@@ -119,7 +147,7 @@ index 0000000..ae9bb5d
 +    return executed
 \ No newline at end of file
 diff --git a/backend/subsdump/importer.py b/backend/subsdump/importer.py
-index 17bec64..e65348f 100644
+index 17bec64..bccc4b2 100644
 --- a/backend/subsdump/importer.py
 +++ b/backend/subsdump/importer.py
 @@ -1,15 +1,11 @@
@@ -230,3 +258,96 @@ index 17bec64..e65348f 100644
          error_log.unlink(missing_ok=True)
          self._set_marker("imported")
  
+@@ -247,50 +219,54 @@ class Initializer:
+             "idx_imdb_lang_id": "ALTER TABLE all_subs ADD INDEX idx_imdb_lang_id (imdb, lang, id)",
+             "idx_author_name": "ALTER TABLE all_subs ADD INDEX idx_author_name (author_name)",
+         }
+-        with self.database.engine.begin() as connection:
+-            present = {
+-                row[0]
+-                for row in connection.execute(
+-                    text(
+-                        """
+-                        SELECT DISTINCT index_name FROM information_schema.statistics
+-                        WHERE table_schema=DATABASE() AND table_name='all_subs'
+-                        """
+-                    )
+-                )
+-            }
++        connection = dump_executor.admin_connection(
++            host=self.settings.database_host,
++            port=self.settings.database_port,
++            user=self.settings.database_user,
++            password=self.settings.database_password,
++            database=self.settings.database_name,
++        )
++        try:
++            cursor = connection.cursor()
++            cursor.execute(
++                """
++                SELECT DISTINCT index_name FROM information_schema.statistics
++                WHERE table_schema=DATABASE() AND table_name='all_subs'
++                """
++            )
++            present = {row[0] for row in cursor.fetchall()}
+             for name, statement in indexes.items():
+                 if name not in present:
+-                    connection.execute(text(statement))
++                    cursor.execute(statement)
+ 
+-        self._set_state("suggestions", "Building title suggestions")
+-        with self.database.engine.begin() as connection:
+-            connection.execute(
+-                text(
+-                    """
+-                    CREATE TABLE IF NOT EXISTS suggest_titles (
+-                        imdb INT UNSIGNED NOT NULL,
+-                        title VARCHAR(255) NOT NULL,
+-                        cnt INT UNSIGNED NOT NULL,
+-                        PRIMARY KEY (imdb),
+-                        INDEX idx_suggest_title (title),
+-                        INDEX idx_suggest_count (cnt, imdb)
+-                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+-                    """
+-                )
++            self._set_state("suggestions", "Building title suggestions")
++            cursor.execute(
++                """
++                CREATE TABLE IF NOT EXISTS suggest_titles (
++                    imdb INT UNSIGNED NOT NULL,
++                    title VARCHAR(255) NOT NULL,
++                    cnt INT UNSIGNED NOT NULL,
++                    PRIMARY KEY (imdb),
++                    INDEX idx_suggest_title (title),
++                    INDEX idx_suggest_count (cnt, imdb)
++                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
++                """
+             )
+-            suggestions = int(connection.execute(text("SELECT COUNT(*) FROM suggest_titles")).scalar_one())
++            cursor.execute("SELECT COUNT(*) FROM suggest_titles")
++            suggestions = int(cursor.fetchone()[0])
+             if suggestions == 0:
+-                connection.execute(
+-                    text(
+-                        """
+-                        INSERT INTO suggest_titles (imdb, title, cnt)
+-                        SELECT imdb, MIN(title), COUNT(*)
+-                        FROM all_subs WHERE imdb IS NOT NULL AND imdb > 0 AND title IS NOT NULL
+-                        GROUP BY imdb
+-                        """
+-                    )
++                cursor.execute(
++                    """
++                    INSERT INTO suggest_titles (imdb, title, cnt)
++                    SELECT imdb, MIN(title), COUNT(*)
++                    FROM all_subs WHERE imdb IS NOT NULL AND imdb > 0 AND title IS NOT NULL
++                    GROUP BY imdb
++                    """
+                 )
++            connection.commit()
++            cursor.close()
++        finally:
++            connection.close()
+ 
+     def _archive_count_hint(self) -> int | None:
+         marker = self.settings.state_dir / "archive-count.txt"

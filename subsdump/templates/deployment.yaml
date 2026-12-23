@@ -68,7 +68,7 @@ spec:
               mountPath: /data/cache
       containers:
         - name: subsdump
-          image: ghcr.io/abidals/subsdump:2.1.1-r1
+          image: ghcr.io/abidals/subsdump:2.1.1-r2
           # Immutable upstream version tag — no rolling-latest behavior.
           imagePullPolicy: IfNotPresent
           securityContext:
